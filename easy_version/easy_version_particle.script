@@ -1,0 +1,72 @@
+local GRAVITY = -900
+local BOUNCE_FACTOR_Y = 0.7		-- 墙面反弹系数
+local BOUNCE_FACTOR_X = 1.0   	-- 墙面反弹系数
+local FRICTION_GROUND = 0.9  	-- 地面摩擦力，值越小减速越快
+
+local function draw_line(from, to)
+	msg.post("@render:", "draw_line", { start_point = from, end_point = to, color = vmath.vector4(1,0,0,1) })
+end
+
+function init(self)
+	self.life = 5.0
+	self.velocity = vmath.vector3(math.random(-200, 200), math.random(200, 500), 0)
+end
+
+function update(self, dt)
+	
+	self.life = self.life - dt
+	if self.life <= 0 then
+		go.delete()
+	end
+
+	self.velocity.y = self.velocity.y + GRAVITY * dt
+
+	local movement = self.velocity *dt
+	local current_pos = go.get_position()
+	
+	local from = go.get_position()
+	local to =  current_pos + movement
+
+	local result = physics.raycast(from, to, {hash("ground")})
+
+	if result then
+		print(result.position)
+		print(result.normal)
+		
+		-- 检测是否为垂直方向碰撞（墙面或柱子）
+		-- 如果法线的 X 分量绝对值大于 0，说明碰撞面有水平朝向分量
+		if math.abs(result.normal.x) >0 then
+			-- 反弹 X 轴速度，模拟墙面反弹
+			self.velocity.x = self.velocity.x * -BOUNCE_FACTOR_X
+		end
+
+		-- 检测是否为水平方向碰撞（地面或天花板）
+		-- 如果法线的 Y 分量绝对值大于 0，说明碰撞面有垂直朝向分量
+		if math.abs(result.normal.y) >0 then
+			-- 反弹 Y 轴速度，模拟垂直方向弹跳
+			self.velocity.y = self.velocity.y * -BOUNCE_FACTOR_Y
+
+			-- 触地时施加摩擦力，削减水平速度
+			self.velocity.x = self.velocity.x * FRICTION_GROUND
+			-- 如果速度极小，直接归零，避免微观滑动
+			if math.abs(self.velocity.x) < 1 then
+				self.velocity.x = 0
+			end
+			
+		end
+	end
+
+	draw_line(from, to) 
+	
+	local target_pos = current_pos + movement
+
+	if result then
+		-- 发生碰撞：将粒子放到碰撞点，并略微沿法线偏移，防止卡在墙里
+		local correction = result.normal * 0.05
+		go.set_position(result.position + correction)
+	else
+		-- 无碰撞：正常移动
+		go.set_position(target_pos)
+	end
+
+end
