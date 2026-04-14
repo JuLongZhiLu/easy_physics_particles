@@ -1,0 +1,32 @@
+-- manager.script
+
+local function spawn_burst(self, pos)
+	local count = 20 -- 爆出20个
+
+	for i = 1, count do
+		-- 1. 生成随机方向：360度随机
+		local angle = math.rad(math.random(0, 360))
+		-- 2. 生成随机速度强度
+		local speed = math.random(200, 600)
+
+		-- 3. 计算速度向量
+		local vx = math.cos(angle) * speed
+		local vy = math.sin(angle) * speed
+
+		-- 4. 通过 Factory 创建粒子，并传入初始速度
+		-- 第三参数是旋转(nil)，第四参数是 script 中的 go.property
+		factory.create("#particle_factory", pos, nil, { velocity = vmath.vector3(vx, vy, 0) })
+	end
+end
+
+function on_input(self, action_id, action)
+	-- 当点击鼠标左键或触摸屏时在点击位置爆开
+	if action_id == hash("touch") and action.pressed then
+		local click_pos = vmath.vector3(action.x, action.y, 0)
+		spawn_burst(self, click_pos)
+	end
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+end

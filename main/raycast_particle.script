@@ -1,0 +1,67 @@
+-- 物理配置
+local GRAVITY = -900        -- 重力加速度
+local RESTITUTION = 0.5    -- 弹性系数 (0-1)
+local FRICTION = 0.8       -- 摩擦系数 (0-1)
+local RAYCAST_GROUPS = { hash("ground") } -- 需要碰撞的组
+
+function init(self)
+	-- 随机初始速度
+	self.velocity = vmath.vector3(math.random(-200, 200), math.random(200, 500), 0)
+	self.active = true
+	self.life = 5.0 -- 5秒后消失
+end
+
+function update(self, dt)
+	if not self.active then return end
+
+	-- 1. 生命周期管理
+	self.life = self.life - dt
+	if self.life <= 0 then
+		go.delete()
+		return
+	end
+
+	-- 2. 计算当前位置和预测的下一帧位置
+	local current_pos = go.get_position()
+
+	-- 应用重力到速度（这一步也可以放在碰撞逻辑之后）
+	self.velocity.y = self.velocity.y + GRAVITY * dt
+
+	-- 预测位移
+	local movement = self.velocity * dt
+	local target_pos = current_pos + movement
+
+	-- 3. 发射射线进行检测 (从当前位置到预测位置)
+	-- 如果这一帧移动距离极短，raycast 可能会失败，所以可以稍微加长一点射线
+	local result = physics.raycast(current_pos, target_pos, RAYCAST_GROUPS)
+
+	if result then
+		-- --- 发生碰撞 ---
+
+		-- A. 计算反射向量
+		-- v_reflect = v_in - 2 * (v_in . normal) * normal
+		local dot = vmath.dot(self.velocity, result.normal)
+		if dot < 0 then -- 确保是迎面撞击
+			local reflection = self.velocity - 2 * dot * result.normal
+			self.velocity = reflection * RESTITUTION
+
+			-- B. 简单的摩擦力：如果撞击的是水平面，减弱 X 轴速度
+			if math.abs(result.normal.y) > 0.7 then
+				self.velocity.x = self.velocity.x * FRICTION
+			end
+		end
+
+		-- C. 位置修正：将粒子放在碰撞点，并稍微往法线方向提一点点，防止下一帧卡住
+		local epsilon = 0.1 
+		go.set_position(result.position + result.normal * epsilon)
+
+		-- D. 停止阈值：如果速度太小且在地板上，就停止运动
+		if vmath.length(self.velocity) < 20 and result.normal.y > 0.7 then
+			self.velocity = vmath.vector3(0, 0, 0)
+			-- self.active = false -- 静止后可以不再计算
+		end
+	else
+		-- --- 未发生碰撞，正常移动 ---
+		go.set_position(target_pos)
+	end
+end
